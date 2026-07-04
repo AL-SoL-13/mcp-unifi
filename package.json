@@ -2,6 +2,17 @@
   "name": "unifi-mcp",
   "version": "1.0.0",
   "description": "MCP server for UniFi Network management",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AL-SoL-13/mcp-unifi.git"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "unifi",
+    "network-management"
+  ],
   "main": "dist/index.js",
   "type": "module",
   "scripts": {

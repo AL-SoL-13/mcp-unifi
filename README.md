@@ -11,7 +11,7 @@ Full-featured Model Context Protocol server for UniFi Network controllers. Monit
 ## Quick Start
 
 ```bash
-git clone https://github.com/alexsollars/mcp-unifi.git
+git clone https://github.com/AL-SoL-13/mcp-unifi.git
 cd mcp-unifi
 npm install
 npm run build
@@ -186,4 +186,4 @@ MIT
 
 ## Credits
 
-Built by [Alexander Sollars](https://github.com/alexsollars) at [Beautiful Networks, LLC](https://beautifulnetworks.com) with Claude Code.
+Built by [Alexander Sollars](https://github.com/AL-SoL-13) at [Beautiful Networks, LLC](https://beautifulnetworks.com) with Claude Code.
