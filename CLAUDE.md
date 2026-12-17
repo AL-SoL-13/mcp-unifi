@@ -1,0 +1,36 @@
+# unifi-mcp — maintainer guide
+
+MCP server for UniFi consoles. Network app is covered today; other apps (Protect, Access, ...) are added as new tool domains.
+
+## Layout
+
+- `src/config.ts` — env (.env next to the package), paths for session cache and audit log
+- `src/client/unifi.ts` — the only HTTP code: login, on-disk session cache, CSRF rotation, 401 re-login, API surfaces (`v1`, `v2`, `integration`, `network`, `os`)
+- `src/lib/*` — pure logic (port override building, format migration, network payloads, formatting). Unit-tested in `test/`.
+- `src/tools/registry.ts` — `defineTool`, and `ctx.write()`: the single path for every mutation (preview → confirm → apply → audit)
+- `src/tools/network/*` — Network app tools by area; `src/tools/system/*` — controller-wide tools and `unifi_api_request`
+- `src/tools/index.ts` — the tool list. New domains get a folder and a line here.
+
+## Adding a tool
+
+1. Pick the domain file (or create `src/tools/<app>/<area>.ts`).
+2. `defineTool({ name: "unifi_<verb>_<noun>", title, description, domain, input: { zod shape }, handler })`.
+3. Reads: return plain data (summarize large controller records). Writes: set `write: true` (and `destructive: true` if it reboots/deletes), compute `before` and `proposed`, and return `ctx.write({...})` — never call PUT/POST/DELETE outside `apply`.
+4. Put non-trivial payload logic in `src/lib/` with a test.
+5. `npm run build && npm test && npm run docs`, then `npm run smoke` against a live controller.
+
+## Rules
+
+- Login only through `UnifiClient`. Never re-login on 429 / `AUTHENTICATION_FAILED_LIMIT_REACHED` / `ACCOUNT_LOCKED` — retries extend the lock.
+- Use a local-only admin account for the MCP (UI.com SSO accounts with 2FA can't log in headlessly).
+- Port overrides: Network ≥ 8 writes `tagged_vlan_mgmt` + `setting_preference: manual` and keeps legacy `forward` in sync. Detection is by controller version (`getNetworkVersion`), not by what a device's old overrides contain.
+- Never change a device's uplink VLANs without `allow_uplink` — it strands the device.
+- Endpoints drift between Network versions (e.g. `/stat/event` → v2 `/system-log/*` in 9+). When the smoke test fails after an update, probe with `unifi_api_request` and fix the tool.
+
+## Maintenance routine
+
+After any UniFi OS / Network update: `npm run smoke`. Periodically: `npm outdated`, bump SDK/zod, rebuild, test, smoke.
+
+## CLI
+
+`node scripts/call.mjs <tool> '<json>'`, `--list`, or `--batch` (one `<tool> <json>` per line on stdin; one login for all calls).

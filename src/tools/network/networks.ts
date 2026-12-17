@@ -1,0 +1,76 @@
+import { z } from "zod";
+import { buildNetworkPayload, findNetworkConflict } from "../../lib/networks.js";
+import { defineTool } from "../registry.js";
+import { getNetworks, getOne, pick } from "./common.js";
+
+export const networkTools = [
+  defineTool({
+    name: "unifi_list_networks", title: "List networks", domain: "network",
+    description: "All networks: LAN/VLAN (purpose, VLAN ID, subnet, DHCP), WAN and VPN. Use the id with port and WLAN tools.",
+    input: {},
+    handler: async (_a, { api }) => (await getNetworks(api)).map((n) => ({
+      id: n._id, name: n.name, purpose: n.purpose, enabled: n.enabled, vlan_enabled: n.vlan_enabled, vlan: n.vlan,
+      subnet: n.ip_subnet, dhcp: n.dhcpd_enabled, wan_type: n.wan_type, wan_networkgroup: n.wan_networkgroup, protected: n.attr_no_delete || undefined,
+    })),
+  }),
+  defineTool({
+    name: "unifi_get_network", title: "Get network", domain: "network",
+    description: "Full controller record for one network",
+    input: { network_id: z.string() },
+    handler: async ({ network_id }, { api }) => getOne(api, "networkconf", network_id),
+  }),
+  defineTool({
+    name: "unifi_create_network", title: "Create network", domain: "network", write: true,
+    description: "Create a network/VLAN. purpose=vlan-only makes a pure layer-2 VLAN (no gateway/subnet/DHCP), e.g. for WAN transit. Refuses if the VLAN ID or name is taken.",
+    input: {
+      name: z.string(),
+      vlan_id: z.number().int().describe("VLAN ID 2-4009"),
+      purpose: z.enum(["corporate", "guest", "vlan-only"]),
+      subnet: z.string().optional().describe("Gateway IP/prefix, e.g. 192.168.40.1/24 (not for vlan-only)"),
+      dhcp_enabled: z.boolean().optional(), dhcp_start: z.string().optional(), dhcp_stop: z.string().optional(),
+    },
+    handler: async (args, ctx) => {
+      const payload = buildNetworkPayload(args);
+      const clash = findNetworkConflict(await getNetworks(ctx.api), args.name, args.vlan_id);
+      if (clash) throw new Error(`Conflicts with existing network "${clash.name}" (vlan ${clash.vlan ?? "none"}, id ${clash._id})`);
+      return ctx.write({
+        action: "create_network", target: { network: args.name }, before: null, proposed: payload,
+        apply: async () => { const r = await ctx.api.post<any[]>("/rest/networkconf", payload); return { network_id: r?.[0]?._id }; },
+      });
+    },
+  }),
+  defineTool({
+    name: "unifi_update_network", title: "Update network", domain: "network", write: true,
+    description: "Change fields on an existing network. Only provided fields change.",
+    input: {
+      network_id: z.string(), name: z.string().optional(), vlan_id: z.number().int().optional(), subnet: z.string().optional(),
+      dhcp_enabled: z.boolean().optional(), dhcp_start: z.string().optional(), dhcp_stop: z.string().optional(),
+      purpose: z.enum(["corporate", "guest", "vlan-only"]).optional(), enabled: z.boolean().optional(),
+    },
+    handler: async (a, ctx) => {
+      const net = await getOne(ctx.api, "networkconf", a.network_id);
+      const updates: Record<string, unknown> = {};
+      if (a.name !== undefined) updates.name = a.name;
+      if (a.vlan_id !== undefined) updates.vlan = a.vlan_id;
+      if (a.subnet !== undefined) updates.ip_subnet = a.subnet;
+      if (a.dhcp_enabled !== undefined) updates.dhcpd_enabled = a.dhcp_enabled;
+      if (a.dhcp_start !== undefined) updates.dhcpd_start = a.dhcp_start;
+      if (a.dhcp_stop !== undefined) updates.dhcpd_stop = a.dhcp_stop;
+      if (a.purpose !== undefined) updates.purpose = a.purpose;
+      if (a.enabled !== undefined) updates.enabled = a.enabled;
+      if (!Object.keys(updates).length) throw new Error("No network settings provided to change");
+      if (net.attr_no_delete && (updates.vlan !== undefined || updates.purpose !== undefined)) throw new Error(`${net.name} is a protected system network; VLAN/purpose changes refused`);
+      return ctx.write({ action: "update_network", target: { network: net.name, id: net._id }, before: pick(net, Object.keys(updates)), proposed: updates, apply: () => ctx.api.put(`/rest/networkconf/${net._id}`, { ...net, ...updates }) });
+    },
+  }),
+  defineTool({
+    name: "unifi_delete_network", title: "Delete network", domain: "network", write: true, destructive: true,
+    description: "Delete a network/VLAN (refuses protected system networks)",
+    input: { network_id: z.string() },
+    handler: async ({ network_id }, ctx) => {
+      const net = await getOne(ctx.api, "networkconf", network_id);
+      if (net.attr_no_delete) throw new Error(`${net.name} is a protected system network`);
+      return ctx.write({ action: "delete_network", target: { network: net.name, id: net._id }, before: pick(net, ["name", "purpose", "vlan", "ip_subnet"]), proposed: { delete: true }, apply: () => ctx.api.del(`/rest/networkconf/${net._id}`) });
+    },
+  }),
+];
