@@ -62,6 +62,8 @@ export const wifiTools = [
       minimum_data_rate_ng: z.number().optional().describe("Kbps"), minimum_data_rate_na: z.number().optional().describe("Kbps"),
       network_id: z.string().optional().describe("Network to bind the SSID to"),
       hide_ssid: z.boolean().optional(),
+      bss_transition: z.boolean().optional().describe("802.11v: AP can steer clients to a better AP/band"),
+      multicast_enhance: z.boolean().optional().describe("Convert multicast to unicast per client"),
     },
     handler: async (a, ctx) => {
       const u: Record<string, unknown> = {};
@@ -77,6 +79,8 @@ export const wifiTools = [
       if (a.minimum_data_rate_na !== undefined) { u.minrate_na_enabled = true; u.minrate_na_data_rate_kbps = a.minimum_data_rate_na; }
       if (a.network_id !== undefined) u.networkconf_id = a.network_id;
       if (a.hide_ssid !== undefined) u.hide_ssid = a.hide_ssid;
+      if (a.bss_transition !== undefined) u.bss_transition = a.bss_transition;
+      if (a.multicast_enhance !== undefined) u.mcastenhance_enabled = a.multicast_enhance;
       return updateWlan(ctx, a.wlan_id, u, "set_wlan_config");
     },
   }),
