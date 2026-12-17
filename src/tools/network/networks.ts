@@ -65,6 +65,11 @@ export const networkTools = [
         if (a.dhcp_guard) updates.dhcpd_ip_1 = String(updates.ip_subnet ?? net.ip_subnet).split("/")[0];
       }
       if (!Object.keys(updates).length) throw new Error("No network settings provided to change");
+      // Switches enforce DHCP guard with the trusted server IP they were last provisioned with. Moving the
+      // gateway while guard is on makes them drop the new gateway DHCP offers once they lose contact.
+      if (updates.ip_subnet !== undefined && net.dhcpguard_enabled && updates.ip_subnet !== net.ip_subnet) {
+        throw new Error("DHCP guard is enabled on this network. Disable it first (dhcp_guard: false), let devices provision, change the subnet, then re-enable it.");
+      }
       if (net.attr_no_delete && (updates.vlan !== undefined || updates.purpose !== undefined)) throw new Error(`${net.name} is a protected system network; VLAN/purpose changes refused`);
       return ctx.write({ action: "update_network", target: { network: net.name, id: net._id }, before: pick(net, Object.keys(updates)), proposed: updates, apply: () => ctx.api.put(`/rest/networkconf/${net._id}`, { ...net, ...updates }) });
     },

@@ -34,3 +34,9 @@ After any UniFi OS / Network update: `npm run smoke`. Periodically: `npm outdate
 ## CLI
 
 `node scripts/call.mjs <tool> '<json>'`, `--list`, or `--batch` (one `<tool> <json>` per line on stdin; one login for all calls).
+
+## Lessons from live changes
+
+- **Subnet changes:** first turn DHCP guard off and let devices provision, and shorten the lease (e.g. 300 s). Then change the subnet: devices re-address when their lease expires, with no power cycling. Re-enable the guard (trusting the new gateway) and restore the lease afterwards. `unifi_update_network` refuses a subnet change while the guard is on.
+- **Settings that silently revert:** on Network 11, writes to the `ips` and `mdns` setting sections (and the per-network `mdns_enabled`) report success but are reset. Read back after every settings write. These need the UI until the real endpoint is captured.
+- **Keep Claude online:** before any change that drops the WAN or moves the gateway, give the Mac a second internet path (hotspot/tether first in service order) and keep the wired cable for the controller.
