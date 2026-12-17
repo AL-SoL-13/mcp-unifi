@@ -46,6 +46,7 @@ export const networkTools = [
       network_id: z.string(), name: z.string().optional(), vlan_id: z.number().int().optional(), subnet: z.string().optional(),
       dhcp_enabled: z.boolean().optional(), dhcp_start: z.string().optional(), dhcp_stop: z.string().optional(),
       purpose: z.enum(["corporate", "guest", "vlan-only"]).optional(), enabled: z.boolean().optional(),
+      dhcp_guard: z.boolean().optional().describe("Only allow the gateway itself to hand out DHCP on this network (blocks rogue DHCP servers)"),
     },
     handler: async (a, ctx) => {
       const net = await getOne(ctx.api, "networkconf", a.network_id);
@@ -58,6 +59,11 @@ export const networkTools = [
       if (a.dhcp_stop !== undefined) updates.dhcpd_stop = a.dhcp_stop;
       if (a.purpose !== undefined) updates.purpose = a.purpose;
       if (a.enabled !== undefined) updates.enabled = a.enabled;
+      if (a.dhcp_guard !== undefined) {
+        updates.dhcpguard_enabled = a.dhcp_guard;
+        // Trusted DHCP server = this network gateway (IP part of ip_subnet)
+        if (a.dhcp_guard) updates.dhcpd_ip_1 = String(updates.ip_subnet ?? net.ip_subnet).split("/")[0];
+      }
       if (!Object.keys(updates).length) throw new Error("No network settings provided to change");
       if (net.attr_no_delete && (updates.vlan !== undefined || updates.purpose !== undefined)) throw new Error(`${net.name} is a protected system network; VLAN/purpose changes refused`);
       return ctx.write({ action: "update_network", target: { network: net.name, id: net._id }, before: pick(net, Object.keys(updates)), proposed: updates, apply: () => ctx.api.put(`/rest/networkconf/${net._id}`, { ...net, ...updates }) });

@@ -85,3 +85,28 @@ describe("buildNetworkPayload", () => {
     expect(findNetworkConflict(nets, "WAN-Transit", 4000)).toBeUndefined();
   });
 });
+
+import { buildPolicyPayload, zoneMatrix } from "../src/lib/firewall.js";
+
+describe("firewall policies", () => {
+  it("BLOCK zone-to-zone policy without auto-respond", () => {
+    const p = buildPolicyPayload({ name: "Block IoT to Internal", action: "BLOCK", src_zone_id: "iot", dst_zone_id: "int" });
+    expect(p).toMatchObject({ action: "BLOCK", protocol: "all", create_allow_respond: false, source: { zone_id: "iot", matching_target: "ANY" }, destination: { zone_id: "int", port_matching_type: "ANY" } });
+  });
+  it("ALLOW with port narrows destination and allows return traffic", () => {
+    const p: any = buildPolicyPayload({ name: "x", action: "ALLOW", src_zone_id: "a", dst_zone_id: "b", protocol: "tcp", dst_port: "443", dst_network_ids: ["n1"] });
+    expect(p.create_allow_respond).toBe(true);
+    expect(p.destination).toMatchObject({ port_matching_type: "SPECIFIC", port: "443", matching_target: "NETWORK", network_ids: ["n1"] });
+  });
+  it("rejects a port without tcp/udp", () => {
+    expect(() => buildPolicyPayload({ name: "x", action: "BLOCK", src_zone_id: "a", dst_zone_id: "b", dst_port: "53" })).toThrow();
+  });
+  it("matrix picks the lowest-index broad policy", () => {
+    const zones = [{ _id: "i", name: "IoT" }, { _id: "n", name: "Internal" }];
+    const pol = [
+      { source: { zone_id: "i", matching_target: "ANY" }, destination: { zone_id: "n", matching_target: "ANY" }, action: "ALLOW", predefined: true, index: 2147483647 },
+      { source: { zone_id: "i", matching_target: "ANY" }, destination: { zone_id: "n", matching_target: "ANY" }, action: "BLOCK", name: "Block IoT", index: 10000 },
+    ];
+    expect(zoneMatrix(zones, pol).matrix.IoT.Internal).toBe("BLOCK (Block IoT)");
+  });
+});

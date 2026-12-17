@@ -6,6 +6,7 @@ import { portTools } from "./network/ports.js";
 import { routingTools } from "./network/routing.js";
 import { wanTools } from "./network/wan.js";
 import { wifiTools } from "./network/wifi.js";
+import { zoneTools } from "./network/zones.js";
 import { ToolDef } from "./registry.js";
 import { rawTools } from "./system/raw.js";
 import { systemTools } from "./system/system.js";
@@ -20,6 +21,7 @@ export const allTools: ToolDef<any>[] = [
   ...wifiTools,
   ...wanTools,
   ...firewallTools,
+  ...zoneTools,
   ...routingTools,
   ...rawTools,
 ];
