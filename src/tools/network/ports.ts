@@ -94,11 +94,8 @@ export const portTools = [
 
       return ctx.write({
         action: "set_port_config", target: { device: device.name || a.mac, mac: device.mac, port: a.port_idx }, before, proposed: changes, warnings,
-        apply: async () => {
-          await ctx.api.put(`/rest/device/${device._id}`, { port_overrides: updated });
-          const after = await getDevice(ctx.api, a.mac);
-          return { resulting_override: (after.port_overrides ?? []).find((p: any) => Number(p.port_idx) === a.port_idx) };
-        },
+        apply: () => ctx.api.put(`/rest/device/${device._id}`, { port_overrides: updated }),
+        verify: async () => ((await getDevice(ctx.api, a.mac)).port_overrides ?? []).find((p: any) => Number(p.port_idx) === a.port_idx),
       });
     },
   }),

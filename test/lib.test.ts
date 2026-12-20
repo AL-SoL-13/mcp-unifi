@@ -110,3 +110,28 @@ describe("firewall policies", () => {
     expect(zoneMatrix(zones, pol).matrix.IoT.Internal).toBe("BLOCK (Block IoT)");
   });
 });
+
+import { evaluateHealth, summarize } from "../src/lib/health.js";
+
+describe("evaluateHealth", () => {
+  const base = {
+    health: [{ subsystem: "wan", status: "ok", wan_ip: "1.2.3.4" }, { subsystem: "www", xput_down: 509, xput_up: 526, latency: 12 }],
+    devices: [{ name: "UDM", state: 1 }, { name: "AP", state: 1 }],
+    clients: [{ ip: "10.0.0.2" }],
+    networks: [{ name: "Default", purpose: "corporate", dhcpd_enabled: true, dhcpguard_enabled: true }],
+  };
+  it("passes a healthy site", () => {
+    expect(summarize(evaluateHealth(base))).toBe("pass");
+  });
+  it("fails on offline devices and disconnected cameras, warns on firmware and guard", () => {
+    const checks = evaluateHealth({
+      ...base,
+      devices: [{ name: "UDM", state: 1 }, { name: "AP", state: 0, upgradable: true, version: "6.7", upgrade_to_firmware: "6.8" }],
+      networks: [...base.networks, { name: "IoT", purpose: "corporate", dhcpd_enabled: "true" }],
+      cameras: [{ name: "Dome", state: "DISCONNECTED" }],
+    });
+    const by = Object.fromEntries(checks.map((c) => [c.area, c.status]));
+    expect(by).toMatchObject({ devices: "fail", firmware: "warn", "dhcp guard": "warn", cameras: "fail" });
+    expect(summarize(checks)).toBe("fail");
+  });
+});

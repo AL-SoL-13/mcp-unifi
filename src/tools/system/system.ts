@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { z } from "zod";
 import { config } from "../../config.js";
+import { evaluateHealth, summarize } from "../../lib/health.js";
 import { defineTool } from "../registry.js";
 
 export const systemTools = [
@@ -10,6 +11,19 @@ export const systemTools = [
     description: "Health per subsystem (wan, lan, wlan, www, vpn): status, adopted/disconnected device counts, client counts",
     input: {},
     handler: async (_a, { api }) => api.get("/stat/health"),
+  }),
+  defineTool({
+    name: "unifi_health_check", title: "Health check", domain: "system",
+    description: "One-call pass/warn/fail checklist: internet, last speed test, device status, firmware, client addressing, DHCP guard, and Protect cameras (when installed). Run after any change.",
+    input: {},
+    handler: async (_a, { api }) => {
+      const [health, devices, clients, networks, cameras] = await Promise.all([
+        api.get<any[]>("/stat/health"), api.get<any[]>("/stat/device"), api.get<any[]>("/stat/sta"), api.get<any[]>("/rest/networkconf"),
+        api.get<any[]>("/proxy/protect/api/cameras", { api: "os" }).catch(() => undefined),
+      ]);
+      const checks = evaluateHealth({ health: health ?? [], devices: devices ?? [], clients: clients ?? [], networks: networks ?? [], cameras });
+      return { overall: summarize(checks), checks };
+    },
   }),
   defineTool({
     name: "unifi_get_sysinfo", title: "Controller info", domain: "system",
@@ -103,7 +117,8 @@ export const systemTools = [
       const section = ((await ctx.api.get<any[]>("/rest/setting")) ?? []).find((s) => s.key === key);
       if (!section) throw new Error(`Setting section not found: ${key}`);
       const before = Object.fromEntries(Object.keys(values).map((k) => [k, section[k]]));
-      return ctx.write({ action: "update_setting", target: { key }, before, proposed: values, apply: () => ctx.api.put(`/rest/setting/${key}/${section._id}`, { ...section, ...values }) });
+      return ctx.write({ action: "update_setting", target: { key }, before, proposed: values, apply: () => ctx.api.put(`/rest/setting/${key}/${section._id}`, { ...section, ...values }),
+        verify: async () => ((await ctx.api.get<any[]>("/rest/setting")) ?? []).find((s) => s.key === key) });
     },
   }),
   defineTool({

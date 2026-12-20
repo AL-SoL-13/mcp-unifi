@@ -4,6 +4,7 @@ import { z } from "zod";
 import { UnifiClient } from "../client/unifi.js";
 import { config } from "../config.js";
 import { redact } from "../lib/format.js";
+import { findDrift } from "../lib/verify.js";
 
 export type Domain = "network" | "system";
 
@@ -16,6 +17,12 @@ export interface WriteSpec<R> {
   proposed: unknown;
   warnings?: string[];
   apply: () => Promise<R>;
+  /**
+   * Re-read the changed object after apply. Its fields are compared with `expected` (default: proposed);
+   * some settings report success and are then silently reverted by the controller.
+   */
+  verify?: () => Promise<Record<string, unknown> | undefined>;
+  expected?: Record<string, unknown>;
 }
 
 export interface ToolContext {
@@ -56,6 +63,18 @@ function audit(entry: Record<string, unknown>): void {
   }
 }
 
+async function verifyWrite(spec: WriteSpec<unknown>): Promise<{ verified?: boolean; drift?: Record<string, unknown>; verify_error?: string }> {
+  const expected = spec.expected ?? (spec.proposed as Record<string, unknown>);
+  try {
+    // Reverts observed on Network 11 land within a few seconds of the write
+    await new Promise((r) => setTimeout(r, config.verifyDelayMs));
+    const drift = findDrift(expected, await spec.verify!());
+    return Object.keys(drift).length ? { verified: false, drift } : { verified: true };
+  } catch (e: any) {
+    return { verify_error: `Could not read back the change: ${e.message}` };
+  }
+}
+
 export function makeContext(api: UnifiClient, tool: string, args: Record<string, unknown>): ToolContext {
   return {
     api,
@@ -66,8 +85,11 @@ export function makeContext(api: UnifiClient, tool: string, args: Record<string,
       }
       try {
         const result = await spec.apply();
-        audit({ tool, action: spec.action, target: spec.target, before: spec.before, applied: spec.proposed, ok: true });
-        return { success: true, action: spec.action, target: spec.target, before: redact(spec.before), applied: redact(spec.proposed), warnings: spec.warnings?.length ? spec.warnings : undefined, result };
+        const verification = spec.verify ? await verifyWrite(spec) : undefined;
+        audit({ tool, action: spec.action, target: spec.target, before: spec.before, applied: spec.proposed, ok: true, verified: verification?.verified, drift: verification?.drift });
+        const warnings = [...(spec.warnings ?? [])];
+        if (verification?.verified === false) warnings.push("The controller accepted this change but did not keep it (see drift). It may only be changeable in the UniFi app or via the official API with UNIFI_API_KEY.");
+        return { success: verification?.verified !== false, action: spec.action, target: spec.target, before: redact(spec.before), applied: redact(spec.proposed), ...verification, warnings: warnings.length ? warnings : undefined, result };
       } catch (e: any) {
         audit({ tool, action: spec.action, target: spec.target, before: spec.before, attempted: spec.proposed, ok: false, error: e.message });
         throw e;

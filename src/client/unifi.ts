@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, AxiosRequestConfig, Method } from "axios";
 import fs from "fs";
 import https from "https";
+import net from "net";
 import path from "path";
 import { config } from "../config.js";
 
@@ -38,6 +39,7 @@ export class UnifiClient {
   private headers: Record<string, string> = {};
   private loggedIn = false;
   private networkVersion?: string;
+  private reachable?: Promise<void>;
 
   constructor() {
     this.http = axios.create({
@@ -58,6 +60,11 @@ export class UnifiClient {
   }
 
   async request<T = any>(method: Method, urlPath: string, opts: RequestOptions = {}): Promise<T> {
+    await this.ensureReachable();
+    if (opts.api === "integration" || this.keyOnly()) {
+      if (!config.apiKey) throw new UnifiApiError("The integration API needs UNIFI_API_KEY (UniFi OS: Settings → Control Plane → Integrations)");
+      return this.send<T>(method, urlPath, opts);
+    }
     await this.ensureSession();
     try {
       return await this.send<T>(method, urlPath, opts);
@@ -85,8 +92,36 @@ export class UnifiClient {
     return this.networkVersion!;
   }
 
+  /** API key without a password: every surface authenticates with X-API-KEY */
+  private keyOnly(): boolean {
+    return !!config.apiKey && !config.password;
+  }
+
+  /**
+   * One TCP connect per process before the first request. An unreachable console (laptop on another
+   * network, adapter unplugged) otherwise surfaces as a 30 s timeout per call.
+   */
+  ensureReachable(): Promise<void> {
+    this.reachable ??= new Promise<void>((resolve, reject) => {
+      const u = new URL(config.url);
+      const port = Number(u.port || (u.protocol === "http:" ? 80 : 443));
+      const sock = net.connect({ host: u.hostname, port });
+      const fail = (why: string) => {
+        sock.destroy();
+        this.reachable = undefined; // allow a later call to retry
+        reject(new UnifiApiError(`UniFi console ${u.host} is unreachable from this machine (${why}). Check that this computer is on the home network (or VPN) and that UNIFI_URL is right.`, undefined, "UNREACHABLE"));
+      };
+      sock.setTimeout(config.connectTimeoutMs, () => fail(`no answer within ${config.connectTimeoutMs} ms`));
+      sock.once("error", (e: any) => fail(e.code ?? e.message));
+      sock.once("connect", () => { sock.destroy(); resolve(); });
+    });
+    return this.reachable;
+  }
+
   private async send<T>(method: Method, urlPath: string, opts: RequestOptions): Promise<T> {
     const api = opts.api ?? "v1";
+    const headers = { ...this.headers };
+    if (config.apiKey && (api === "integration" || this.keyOnly())) headers["X-API-KEY"] = config.apiKey;
     try {
       const res = await this.http.request({
         method,
@@ -95,7 +130,7 @@ export class UnifiClient {
         params: opts.params,
         timeout: opts.timeout,
         responseType: opts.responseType,
-        headers: this.headers,
+        headers,
       });
       // UniFi OS rotates the CSRF token; keep the latest
       const rotated = res.headers["x-updated-csrf-token"];

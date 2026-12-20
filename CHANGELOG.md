@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.1.0 — 2026-12-20
+
+### Infrastructure
+- **Write verification:** `ctx.write` re-reads the object after applying (`verify`) and reports `verified` / `drift`. A silently reverted write returns `success: false` with a warning, and the audit log records it. Wired into network, setting, WLAN, radio and port writes.
+- **Fast unreachable errors:** one TCP check (4 s) before the first request replaces a 30 s timeout per call, and no login is attempted when the console can't be reached.
+- **API key:** `UNIFI_API_KEY` is sent as `X-API-KEY` to the official integration API, and used for every surface when no password is set.
+- **Tool tests:** the tool handlers now have tests against an in-memory fake controller (`test/fake-client.ts`), which can also simulate silent reverts.
+
+### Network
+- `unifi_update_network`: `dhcp_lease_seconds`.
+- New `unifi_health_check`: a pass/warn/fail checklist covering internet, speed, devices, firmware, clients, DHCP guard and Protect cameras.
+
+### Skills
+- `skills/unifi-change` (runbook for risky changes) and `skills/unifi-audit` (Wi-Fi and security audit). Link them into `~/.claude/skills/`.
+
 ## 2.0.0 — 2026-12-16
 
 Restructured for long-term maintenance and growth beyond the Network app.

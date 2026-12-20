@@ -14,13 +14,14 @@ async function updateRadio(ctx: any, mac: string, band: string, changes: Record<
   return ctx.write({
     action, target: { device: d.name || mac, radio: band }, before: pick(existing, Object.keys(changes)), proposed: changes,
     apply: () => ctx.api.put(`/rest/device/${d._id}`, { radio_table: table.map((r) => (r.radio === band ? { ...r, ...changes } : r)) }),
+    verify: async () => ((await getDevice(ctx.api, d.mac)).radio_table ?? []).find((r: any) => r.radio === band),
   });
 }
 
 async function updateWlan(ctx: any, id: string, updates: Record<string, unknown>, action: string) {
   if (!Object.keys(updates).length) throw new Error("No WLAN settings provided to change");
   const w = await getOne(ctx.api, "wlanconf", id);
-  return ctx.write({ action, target: { wlan: w.name, id }, before: pick(w, Object.keys(updates)), proposed: updates, apply: () => ctx.api.put(`/rest/wlanconf/${id}`, updates) });
+  return ctx.write({ action, target: { wlan: w.name, id }, before: pick(w, Object.keys(updates)), proposed: updates, apply: () => ctx.api.put(`/rest/wlanconf/${id}`, updates), verify: () => getOne(ctx.api, "wlanconf", id) });
 }
 
 export const wifiTools = [

@@ -15,8 +15,8 @@ MCP server for UniFi consoles. Network app is covered today; other apps (Protect
 
 1. Pick the domain file (or create `src/tools/<app>/<area>.ts`).
 2. `defineTool({ name: "unifi_<verb>_<noun>", title, description, domain, input: { zod shape }, handler })`.
-3. Reads: return plain data (summarize large controller records). Writes: set `write: true` (and `destructive: true` if it reboots/deletes), compute `before` and `proposed`, and return `ctx.write({...})` — never call PUT/POST/DELETE outside `apply`.
-4. Put non-trivial payload logic in `src/lib/` with a test.
+3. Reads: return plain data (summarize large controller records). Writes: set `write: true` (and `destructive: true` if it reboots/deletes), compute `before` and `proposed`, and return `ctx.write({...})` — never call PUT/POST/DELETE outside `apply`. Give persistent changes a `verify` that re-reads the object (and `expected` if the stored fields differ from `proposed`) so silent controller reverts are caught.
+4. Put non-trivial payload logic in `src/lib/` with a test, and cover handler guards in `test/tools.test.ts` with `fakeClient`.
 5. `npm run build && npm test && npm run docs`, then `npm run smoke` against a live controller.
 
 ## Rules
@@ -26,6 +26,10 @@ MCP server for UniFi consoles. Network app is covered today; other apps (Protect
 - Port overrides: Network ≥ 8 writes `tagged_vlan_mgmt` + `setting_preference: manual` and keeps legacy `forward` in sync. Detection is by controller version (`getNetworkVersion`), not by what a device's old overrides contain.
 - Never change a device's uplink VLANs without `allow_uplink` — it strands the device.
 - Endpoints drift between Network versions (e.g. `/stat/event` → v2 `/system-log/*` in 9+). When the smoke test fails after an update, probe with `unifi_api_request` and fix the tool.
+
+## Skills
+
+`skills/unifi-change` (risky-change runbook) and `skills/unifi-audit` ship with the repo; they are symlinked into `~/.claude/skills/`. Update them when a live change teaches something new.
 
 ## Maintenance routine
 

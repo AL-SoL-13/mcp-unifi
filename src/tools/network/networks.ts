@@ -45,6 +45,7 @@ export const networkTools = [
     input: {
       network_id: z.string(), name: z.string().optional(), vlan_id: z.number().int().optional(), subnet: z.string().optional(),
       dhcp_enabled: z.boolean().optional(), dhcp_start: z.string().optional(), dhcp_stop: z.string().optional(),
+      dhcp_lease_seconds: z.number().int().min(60).max(31536000).optional().describe("DHCP lease time (default 86400). Shorten (e.g. 300) before a subnet change so clients re-address quickly."),
       purpose: z.enum(["corporate", "guest", "vlan-only"]).optional(), enabled: z.boolean().optional(),
       dhcp_guard: z.boolean().optional().describe("Only allow the gateway itself to hand out DHCP on this network (blocks rogue DHCP servers)"),
     },
@@ -57,6 +58,7 @@ export const networkTools = [
       if (a.dhcp_enabled !== undefined) updates.dhcpd_enabled = a.dhcp_enabled;
       if (a.dhcp_start !== undefined) updates.dhcpd_start = a.dhcp_start;
       if (a.dhcp_stop !== undefined) updates.dhcpd_stop = a.dhcp_stop;
+      if (a.dhcp_lease_seconds !== undefined) updates.dhcpd_leasetime = a.dhcp_lease_seconds;
       if (a.purpose !== undefined) updates.purpose = a.purpose;
       if (a.enabled !== undefined) updates.enabled = a.enabled;
       if (a.dhcp_guard !== undefined) {
@@ -71,7 +73,7 @@ export const networkTools = [
         throw new Error("DHCP guard is enabled on this network. Disable it first (dhcp_guard: false), let devices provision, change the subnet, then re-enable it.");
       }
       if (net.attr_no_delete && (updates.vlan !== undefined || updates.purpose !== undefined)) throw new Error(`${net.name} is a protected system network; VLAN/purpose changes refused`);
-      return ctx.write({ action: "update_network", target: { network: net.name, id: net._id }, before: pick(net, Object.keys(updates)), proposed: updates, apply: () => ctx.api.put(`/rest/networkconf/${net._id}`, { ...net, ...updates }) });
+      return ctx.write({ action: "update_network", target: { network: net.name, id: net._id }, before: pick(net, Object.keys(updates)), proposed: updates, apply: () => ctx.api.put(`/rest/networkconf/${net._id}`, { ...net, ...updates }), verify: () => getOne(ctx.api, "networkconf", net._id) });
     },
   }),
   defineTool({
