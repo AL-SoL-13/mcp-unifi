@@ -3,6 +3,7 @@ import { deviceTools } from "./network/devices.js";
 import { dnsTools } from "./network/dns.js";
 import { firewallTools } from "./network/firewall.js";
 import { networkTools } from "./network/networks.js";
+import { policyTools } from "./network/policies.js";
 import { portTools } from "./network/ports.js";
 import { routingTools } from "./network/routing.js";
 import { vpnTools } from "./network/vpn.js";
@@ -24,6 +25,7 @@ export const allTools: ToolDef<any>[] = [
   ...wanTools,
   ...firewallTools,
   ...zoneTools,
+  ...policyTools,
   ...routingTools,
   ...dnsTools,
   ...vpnTools,

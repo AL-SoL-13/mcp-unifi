@@ -86,21 +86,9 @@ describe("buildNetworkPayload", () => {
   });
 });
 
-import { buildPolicyPayload, zoneMatrix } from "../src/lib/firewall.js";
+import { zoneMatrix } from "../src/lib/firewall.js";
 
 describe("firewall policies", () => {
-  it("BLOCK zone-to-zone policy without auto-respond", () => {
-    const p = buildPolicyPayload({ name: "Block IoT to Internal", action: "BLOCK", src_zone_id: "iot", dst_zone_id: "int" });
-    expect(p).toMatchObject({ action: "BLOCK", protocol: "all", create_allow_respond: false, source: { zone_id: "iot", matching_target: "ANY" }, destination: { zone_id: "int", port_matching_type: "ANY" } });
-  });
-  it("ALLOW with port narrows destination and allows return traffic", () => {
-    const p: any = buildPolicyPayload({ name: "x", action: "ALLOW", src_zone_id: "a", dst_zone_id: "b", protocol: "tcp", dst_port: "443", dst_network_ids: ["n1"] });
-    expect(p.create_allow_respond).toBe(true);
-    expect(p.destination).toMatchObject({ port_matching_type: "SPECIFIC", port: "443", matching_target: "NETWORK", network_ids: ["n1"] });
-  });
-  it("rejects a port without tcp/udp", () => {
-    expect(() => buildPolicyPayload({ name: "x", action: "BLOCK", src_zone_id: "a", dst_zone_id: "b", dst_port: "53" })).toThrow();
-  });
   it("matrix picks the lowest-index broad policy", () => {
     const zones = [{ _id: "i", name: "IoT" }, { _id: "n", name: "Internal" }];
     const pol = [
@@ -181,5 +169,52 @@ describe("dns records", () => {
   });
   it("describes stored policies", () => {
     expect(describeDnsPolicy({ id: "1", type: "CNAME_RECORD", domain: "a", targetDomain: "b", enabled: true })).toMatchObject({ type: "CNAME", value: "b" });
+  });
+});
+
+import { buildPolicy, describePolicy, parsePorts } from "../src/lib/policy.js";
+
+describe("firewall rule builder", () => {
+  const base = { name: "r", from: { zone_id: "iot" }, to: { zone_id: "int" } };
+  it("whole-zone block", () => {
+    expect(buildPolicy({ ...base, action: "block" })).toEqual({ enabled: true, name: "r", action: { type: "BLOCK" }, source: { zoneId: "iot" }, destination: { zoneId: "int" }, ipProtocolScope: { ipVersion: "IPV4_AND_IPV6" }, loggingEnabled: false });
+  });
+  it("allow defaults to return traffic", () => {
+    expect(buildPolicy({ ...base, action: "allow" }).action).toEqual({ type: "ALLOW", allowReturnTraffic: true });
+  });
+  it("IPs + ports on the destination, tcp_udp by default", () => {
+    const p: any = buildPolicy({ ...base, action: "block", to: { zone_id: "int", ips: ["10.113.1.20", "10.113.1.0/28", "10.113.1.40-10.113.1.45"], ports: ["22", "8000-8100"] } });
+    expect(p.destination.trafficFilter).toEqual({
+      type: "IP_ADDRESS",
+      ipAddressFilter: { type: "IP_ADDRESSES", matchOpposite: false, items: [{ type: "IP_ADDRESS", value: "10.113.1.20" }, { type: "SUBNET", value: "10.113.1.0/28" }, { type: "IP_ADDRESS_RANGE", start: "10.113.1.40", stop: "10.113.1.45" }] },
+      portFilter: { type: "PORTS", matchOpposite: false, items: [{ type: "PORT_NUMBER", value: 22 }, { type: "PORT_NUMBER_RANGE", start: 8000, stop: 8100 }] },
+    });
+    expect(p.ipProtocolScope.protocolFilter).toEqual({ type: "PRESET", preset: { name: "TCP_UDP" } });
+  });
+  it("ports only uses the PORT filter", () => {
+    const p: any = buildPolicy({ ...base, action: "allow", protocol: "tcp", to: { zone_id: "int", ports: ["443"] } });
+    expect(p.destination.trafficFilter.type).toBe("PORT");
+    expect(p.ipProtocolScope.protocolFilter.protocol).toEqual({ name: "TCP" });
+  });
+  it("one MAC refines a network match; several MACs stand alone", () => {
+    const one: any = buildPolicy({ ...base, action: "block", from: { zone_id: "iot", network_ids: ["n1"], macs: ["aa:bb:cc:dd:ee:ff"] } });
+    expect(one.source.trafficFilter).toMatchObject({ type: "NETWORK", macAddressFilter: "aa:bb:cc:dd:ee:ff" });
+    const many: any = buildPolicy({ ...base, action: "block", from: { zone_id: "iot", macs: ["a", "b"] } });
+    expect(many.source.trafficFilter).toEqual({ type: "MAC_ADDRESS", macAddressFilter: { macAddresses: ["a", "b"] } });
+  });
+  it("schedules", () => {
+    expect(buildPolicy({ ...base, action: "block", schedule: { mode: "weekly", days: ["monday", "friday"], start: "22:00", stop: "06:00" } }).schedule)
+      .toEqual({ mode: "EVERY_WEEK", repeatOnDays: ["MONDAY", "FRIDAY"], timeFilter: { startTime: "22:00", stopTime: "06:00" } });
+  });
+  it("rejects invalid combinations", () => {
+    expect(() => buildPolicy({ ...base, action: "block", to: { zone_id: "int", networks: undefined, network_ids: ["n"], ips: ["1.2.3.4"] } as any })).toThrow(/pick one/);
+    expect(() => buildPolicy({ ...base, action: "block", protocol: "icmp", to: { zone_id: "int", ports: ["80"] } })).toThrow(/tcp/);
+    expect(() => buildPolicy({ ...base, action: "block", to: { zone_id: "int", macs: ["a"] } })).toThrow(/source/);
+    expect(() => buildPolicy({ ...base, action: "block", from: { zone_id: "iot", app_ids: [1] } })).toThrow(/destination/);
+    expect(() => parsePorts(["70000"])).toThrow();
+  });
+  it("describes a stored policy", () => {
+    const d = describePolicy({ id: "1", name: "x", enabled: true, action: { type: "BLOCK" }, source: { zoneId: "iot" }, destination: { zoneId: "int", trafficFilter: { type: "PORT", portFilter: { items: [{ value: 22 }], matchOpposite: false } } }, ipProtocolScope: { ipVersion: "IPV4", protocolFilter: { protocol: { name: "TCP" } } } }, (z) => z.toUpperCase(), (n) => n);
+    expect(d).toMatchObject({ action: "BLOCK", from: "IOT", to: "INT · ports 22", protocol: "tcp" });
   });
 });

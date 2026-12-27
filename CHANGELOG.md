@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.0 — 2026-12-27
+
+### Firewall rules (zone-based, official integration API)
+- `unifi_create_firewall_policy`, rebuilt. Each side takes a zone plus networks / IPs (address, subnet or range) / ports / domains / countries / VPN servers / apps, and source MACs. Also supports protocol, IP version, connection states, logging, and daily/weekly/one-time schedules. Invalid combinations are rejected before anything is sent.
+- New `unifi_update_firewall_policy`: edit any field of a user rule, or disable it with `enabled: false`. Read-modify-write, verified against the full body. System rules only accept logging changes.
+- New `unifi_move_firewall_policy`: move a rule to the top, the bottom, or before/after another rule within its zone pair.
+- New `unifi_get_firewall_policy`. `unifi_list_firewall_policies` now returns readable one-line rules in evaluation order, filterable by zone.
+- `unifi_delete_firewall_policy` takes a name or id and refuses system/derived rules.
+- Removed the v2 `buildPolicyPayload` path.
+
 ## 2.2.0 — 2026-12-27
 
 ### New tools

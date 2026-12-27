@@ -11,18 +11,9 @@ const RULE_INDEX_BASE = 20000;
 export const firewallTools = [
   defineTool({
     name: "unifi_list_firewall_rules", title: "List firewall rules", domain: "network",
-    description: "Classic firewall rules (rulesets WAN_IN, LAN_IN, ...). On zone-based firewall controllers use unifi_list_firewall_policies.",
+    description: "Classic firewall rules (rulesets WAN_IN, LAN_IN, ...). Zone-based controllers (Network 9+) use unifi_list_firewall_policies and the other *_firewall_policy tools instead.",
     input: {},
     handler: async (_a, { api }) => api.get("/rest/firewallrule"),
-  }),
-  defineTool({
-    name: "unifi_list_firewall_policies", title: "List zone firewall policies", domain: "network",
-    description: "Zone-based firewall policies (Network 9+) and zones",
-    input: {},
-    handler: async (_a, { api }) => {
-      const [policies, zones] = await Promise.all([api.get("/firewall-policies", { api: "v2" }), api.get("/firewall/zone", { api: "v2" }).catch(() => undefined)]);
-      return { zones, policies };
-    },
   }),
   defineTool({
     name: "unifi_list_firewall_groups", title: "List firewall groups", domain: "network",
