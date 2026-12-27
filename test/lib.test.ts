@@ -135,3 +135,51 @@ describe("evaluateHealth", () => {
     expect(summarize(checks)).toBe("fail");
   });
 });
+
+import { buildDnsPolicy, describeDnsPolicy } from "../src/lib/dns.js";
+import { isHostIn, nextFreeIp, parseCidr, intToIp } from "../src/lib/ipv4.js";
+import { buildClientConfig, generateKeypair } from "../src/lib/wireguard.js";
+
+describe("ipv4", () => {
+  it("parses gateway-style subnets", () => {
+    const s = parseCidr("10.113.9.1/24");
+    expect(intToIp(s.network)).toBe("10.113.9.0");
+    expect(intToIp(s.broadcast)).toBe("10.113.9.255");
+  });
+  it("excludes network, broadcast and gateway", () => {
+    expect(isHostIn("10.113.1.50", "10.113.1.1/24")).toBe(true);
+    expect(isHostIn("10.113.1.1", "10.113.1.1/24")).toBe(false);
+    expect(isHostIn("10.113.1.255", "10.113.1.1/24")).toBe(false);
+    expect(isHostIn("10.113.2.5", "10.113.1.1/24")).toBe(false);
+  });
+  it("finds the next free address", () => {
+    expect(nextFreeIp("10.113.9.1/24", ["10.113.9.2"])).toBe("10.113.9.3");
+  });
+});
+
+describe("wireguard", () => {
+  it("generates 32-byte base64 keys", () => {
+    const k = generateKeypair();
+    expect(Buffer.from(k.privateKey, "base64")).toHaveLength(32);
+    expect(Buffer.from(k.publicKey, "base64")).toHaveLength(32);
+  });
+  it("builds a split-tunnel config", () => {
+    const conf = buildClientConfig({ privateKey: "PRIV", address: "10.113.9.3", dns: "10.113.9.1", serverPublicKey: "PUB", endpoint: "1.2.3.4:51820", allowedIps: ["10.113.1.0/24", "10.113.20.0/24"] });
+    expect(conf).toContain("Address = 10.113.9.3/32");
+    expect(conf).toContain("AllowedIPs = 10.113.1.0/24, 10.113.20.0/24");
+    expect(conf).toContain("Endpoint = 1.2.3.4:51820");
+  });
+});
+
+describe("dns records", () => {
+  it("maps A records to the integration shape", () => {
+    expect(buildDnsPolicy({ type: "A", domain: "nas.home", value: "10.113.1.20" })).toEqual({ type: "A_RECORD", enabled: true, domain: "nas.home", ipv4Address: "10.113.1.20", ttlSeconds: 3600 });
+  });
+  it("validates values", () => {
+    expect(() => buildDnsPolicy({ type: "A", domain: "x", value: "nas" })).toThrow();
+    expect(() => buildDnsPolicy({ type: "SRV", domain: "x", value: "y" })).toThrow(/SRV/);
+  });
+  it("describes stored policies", () => {
+    expect(describeDnsPolicy({ id: "1", type: "CNAME_RECORD", domain: "a", targetDomain: "b", enabled: true })).toMatchObject({ type: "CNAME", value: "b" });
+  });
+});

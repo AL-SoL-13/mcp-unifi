@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.0 — 2026-12-27
+
+### New tools
+- **Local DNS:** `unifi_list_dns_records`, `unifi_create_dns_record` (A/AAAA/CNAME/TXT/MX/SRV/forward-domain), `unifi_delete_dns_record`.
+- **WireGuard VPN:** `unifi_list_vpn_servers`, `unifi_create_wireguard_client` (keypair generated locally; writes a mode-600 split- or full-tunnel `.conf`), `unifi_delete_wireguard_client`.
+- **DHCP reservations:** `unifi_list_dhcp_reservations`, `unifi_set_dhcp_reservation` (network found from the IP; refuses clashes and gateway/broadcast addresses), `unifi_remove_dhcp_reservation`.
+- **mDNS per network:** `unifi_set_network_mdns` (integration API, read-modify-write, verified against the full body).
+
+### Fixes
+- Integration API requests send only the API key. A session cookie alongside it caused 401s.
+- `unifi_api_request` accepts `data` as an alias for `body`. A misnamed body used to be silently dropped.
+- Saved the controller's integration OpenAPI spec at `docs/integration-openapi.json`.
+
 ## 2.1.0 — 2026-12-20
 
 ### Infrastructure

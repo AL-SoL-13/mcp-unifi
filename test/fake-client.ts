@@ -19,6 +19,7 @@ export function fakeClient(state: { networkconf?: any[]; setting?: any[]; wlanco
     async get(path: string) {
       calls.push({ method: "GET", path });
       if (path === "/stat/device") return coll("device");
+      if (path === "/stat/sta") return coll("sta");
       const m = path.match(/^\/rest\/(\w+)(?:\/([^/]+))?$/);
       if (!m) throw new Error(`fake: unhandled GET ${path}`);
       const rows = coll(m[1]);

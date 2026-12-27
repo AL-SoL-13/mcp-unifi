@@ -27,6 +27,13 @@ MCP server for UniFi consoles. Network app is covered today; other apps (Protect
 - Never change a device's uplink VLANs without `allow_uplink` — it strands the device.
 - Endpoints drift between Network versions (e.g. `/stat/event` → v2 `/system-log/*` in 9+). When the smoke test fails after an update, probe with `unifi_api_request` and fix the tool.
 
+## Official integration API
+
+- Needs `UNIFI_API_KEY`. Key requests carry **only** `X-API-KEY`: a session cookie alongside it gets a 401.
+- The spec is saved at `docs/integration-openapi.json`; refresh it from `/proxy/network/api-docs/integration.json` after updates. Its site UUIDs differ from v1 site names (`integrationSite()` maps them through `internalReference`).
+- `PUT` replaces the whole object, and omitted optional features (e.g. `dhcpGuarding`) are turned **off**. Always read-modify-write, and verify against the full body.
+- It doesn't cover: settings, IPS, WireGuard clients (v2 `/wireguard/{networkId}/users`, `/users/batch`, `/users/batch_delete`), or DHCP reservations (v1 `/rest/user`).
+
 ## Skills
 
 `skills/unifi-change` (risky-change runbook) and `skills/unifi-audit` ship with the repo; they are symlinked into `~/.claude/skills/`. Update them when a live change teaches something new.
@@ -42,5 +49,5 @@ After any UniFi OS / Network update: `npm run smoke`. Periodically: `npm outdate
 ## Lessons from live changes
 
 - **Subnet changes:** first turn DHCP guard off and let devices provision, and shorten the lease (e.g. 300 s). Then change the subnet: devices re-address when their lease expires, with no power cycling. Re-enable the guard (trusting the new gateway) and restore the lease afterwards. `unifi_update_network` refuses a subnet change while the guard is on.
-- **Settings that silently revert:** on Network 11, writes to the `ips` and `mdns` setting sections (and the per-network `mdns_enabled`) report success but are reset. Read back after every settings write. These need the UI until the real endpoint is captured. Tried for mDNS (2026-12-17): full-object PUT of the network with `mdns_enabled: true`, and `enabled_for_network_ids` on `/rest/setting/mdns` — both stripped within seconds. The official integration API (`/proxy/network/integration/v1`) needs an `X-API-KEY`, which the MCP doesn't have yet.
+- **Settings that silently revert:** on Network 11, writes to the `ips` and `mdns` setting sections (and the per-network `mdns_enabled`) report success but are reset. Read back after every settings write. These need the UI until the real endpoint is captured. **Correction (2026-12-20):** the mDNS retries on 2026-12-17 went through `unifi_api_request` with `data` instead of `body`. The schema strips unknown keys, so those requests had **no body**, and the "revert" was simply the unchanged object coming back. The tool now accepts `data` as an alias. The IPS revert came from a properly formed `unifi_update_setting` call, so it still stands. mDNS per network is now `unifi_set_network_mdns` (integration API).
 - **Keep Claude online:** before any change that drops the WAN or moves the gateway, give the Mac a second internet path (hotspot/tether first in service order) and keep the wired cable for the controller.

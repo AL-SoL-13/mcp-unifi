@@ -120,8 +120,9 @@ export class UnifiClient {
 
   private async send<T>(method: Method, urlPath: string, opts: RequestOptions): Promise<T> {
     const api = opts.api ?? "v1";
-    const headers = { ...this.headers };
-    if (config.apiKey && (api === "integration" || this.keyOnly())) headers["X-API-KEY"] = config.apiKey;
+    // The integration API rejects a session cookie alongside the key, so key requests carry only the key
+    const useKey = !!config.apiKey && (api === "integration" || this.keyOnly());
+    const headers: Record<string, string> = useKey ? { "Content-Type": "application/json", "X-API-KEY": config.apiKey } : { ...this.headers };
     try {
       const res = await this.http.request({
         method,
@@ -134,7 +135,7 @@ export class UnifiClient {
       });
       // UniFi OS rotates the CSRF token; keep the latest
       const rotated = res.headers["x-updated-csrf-token"];
-      if (rotated) { this.headers["X-CSRF-Token"] = rotated; this.saveSession(); }
+      if (rotated && !useKey) { this.headers["X-CSRF-Token"] = rotated; this.saveSession(); }
       const body = res.data;
       if (api === "v1" && !opts.raw && body && typeof body === "object" && "meta" in body) {
         if (body.meta?.rc === "error") throw new UnifiApiError(`UniFi error: ${body.meta.msg}`, res.status, body.meta.msg, body);

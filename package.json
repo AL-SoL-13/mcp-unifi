@@ -1,6 +1,6 @@
 {
   "name": "unifi-mcp",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "MCP server for managing UniFi consoles (Network today; Protect and other apps planned)",
   "main": "dist/index.js",
   "type": "module",

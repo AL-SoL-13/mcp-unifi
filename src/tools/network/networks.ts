@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { buildNetworkPayload, findNetworkConflict } from "../../lib/networks.js";
 import { defineTool } from "../registry.js";
-import { getNetworks, getOne, pick } from "./common.js";
+import { getNetworks, getOne, integrationList, integrationSite, pick } from "./common.js";
 
 export const networkTools = [
   defineTool({
@@ -84,6 +84,28 @@ export const networkTools = [
       const net = await getOne(ctx.api, "networkconf", network_id);
       if (net.attr_no_delete) throw new Error(`${net.name} is a protected system network`);
       return ctx.write({ action: "delete_network", target: { network: net.name, id: net._id }, before: pick(net, ["name", "purpose", "vlan", "ip_subnet"]), proposed: { delete: true }, apply: () => ctx.api.del(`/rest/networkconf/${net._id}`) });
+    },
+  }),
+  defineTool({
+    name: "unifi_set_network_mdns", title: "Set mDNS forwarding", domain: "network", write: true,
+    description: "Turn mDNS (Bonjour/AirPlay/HomeKit discovery) forwarding on or off for one network, via the official API (needs UNIFI_API_KEY). Every other network setting is written back unchanged and checked afterwards.",
+    input: { network: z.string().describe("Network name or integration id"), enabled: z.boolean() },
+    handler: async ({ network, enabled }, ctx) => {
+      const nets = await integrationList(ctx.api, "/networks");
+      const summary = nets.find((n) => n.id === network || n.name?.toLowerCase() === network.toLowerCase());
+      if (!summary) throw new Error(`Network not found: ${network} (have: ${nets.map((n) => n.name).join(", ")})`);
+      const site = await integrationSite(ctx.api);
+      const url = `/sites/${site}/networks/${summary.id}`;
+      const current = await ctx.api.get(url, { api: "integration" });
+      // PUT replaces the whole network: omitted optional features (e.g. dhcpGuarding) are switched off
+      const { id: _id, metadata: _m, default: _d, ...body } = current;
+      const proposed = { ...body, mdnsForwardingEnabled: enabled };
+      return ctx.write({
+        action: "set_network_mdns", target: { network: current.name }, before: { mdnsForwardingEnabled: current.mdnsForwardingEnabled }, proposed: { mdnsForwardingEnabled: enabled },
+        apply: () => ctx.api.put(url, proposed, { api: "integration" }),
+        verify: () => ctx.api.get(url, { api: "integration" }),
+        expected: proposed,
+      });
     },
   }),
 ];

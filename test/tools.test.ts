@@ -72,3 +72,18 @@ describe("unifi_update_network", () => {
     await expect(run(api, "unifi_update_network", { network_id: "def", vlan_id: 5 })).rejects.toThrow(/protected/);
   });
 });
+
+describe("DHCP reservations", () => {
+  const nets = () => [defaultNet(), { _id: "iot", name: "IoT", purpose: "corporate", ip_subnet: "10.113.20.1/24" }];
+  it("finds the network from the IP and verifies", async () => {
+    const api = fakeClient({ networkconf: nets(), user: [{ _id: "u1", mac: "aa:bb:cc:dd:ee:ff", hostname: "nas" }], sta: [] } as any);
+    const r = await run(api, "unifi_set_dhcp_reservation", { mac: "AA:BB:CC:DD:EE:FF", ip: "10.113.20.50", name: "NAS" });
+    expect(r).toMatchObject({ success: true, verified: true, applied: { fixed_ip: "10.113.20.50", network_id: "iot", name: "NAS" } });
+  });
+  it("refuses an address outside every LAN, or one reserved for another client", async () => {
+    const api = fakeClient({ networkconf: nets(), user: [{ _id: "u1", mac: "aa:aa:aa:aa:aa:aa", use_fixedip: true, fixed_ip: "10.113.1.50" }, { _id: "u2", mac: "bb:bb:bb:bb:bb:bb" }], sta: [] } as any);
+    await expect(run(api, "unifi_set_dhcp_reservation", { mac: "bb:bb:bb:bb:bb:bb", ip: "192.168.1.5" })).rejects.toThrow(/not a usable address/);
+    await expect(run(api, "unifi_set_dhcp_reservation", { mac: "bb:bb:bb:bb:bb:bb", ip: "10.113.1.50" })).rejects.toThrow(/already reserved/);
+    await expect(run(api, "unifi_set_dhcp_reservation", { mac: "bb:bb:bb:bb:bb:bb", ip: "10.113.1.1" })).rejects.toThrow(/not a usable address/);
+  });
+});

@@ -10,11 +10,14 @@ export const rawTools = [
       method: z.enum(["GET", "POST", "PUT", "DELETE", "PATCH"]),
       path: z.string().describe("Path relative to the API base, starting with /"),
       api: z.enum(["v1", "v2", "integration", "network", "os"]).optional().describe("Default v1"),
-      body: z.unknown().optional(),
+      body: z.unknown().optional().describe("JSON request body"),
+      data: z.unknown().optional().describe("Alias for body"),
       params: z.record(z.string(), z.unknown()).optional(),
     },
-    handler: async ({ method, path, api, body, params }, ctx) => {
+    handler: async ({ method, path, api, body: b, data, params }, ctx) => {
       if (!path.startsWith("/")) throw new Error("path must start with /");
+      // Unknown input keys are stripped by the schema, so a misnamed body would silently send nothing
+      const body = b ?? data;
       const opts = { api: api ?? "v1", params, data: body } as const;
       if (method === "GET") return ctx.api.request("GET", path, opts);
       return ctx.write({ action: `${method} ${path}`, target: { api: opts.api, path }, before: null, proposed: body ?? null, apply: () => ctx.api.request(method, path, opts) });
