@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.1 — 2026-12-27
+
+### Project
+- README rewritten for the current feature set (79 tools, API key, firewall, VPN, DNS, skills). Credit is "By AL SoL", noting that the project started from Mark Restivo's mcp-unifi.
+- CI added (GitHub Actions: build and test on every push).
+- Ubiquiti's integration API spec is no longer committed. `npm run fetch-spec` downloads it from your own console.
+- Removed the original author's GitHub setup files. `package.json` now has repository, author and keywords.
+
 ## 2.3.0 — 2026-12-27
 
 ### Firewall rules (zone-based, official integration API)

@@ -30,7 +30,7 @@ MCP server for UniFi consoles. Network app is covered today; other apps (Protect
 ## Official integration API
 
 - Needs `UNIFI_API_KEY`. Key requests carry **only** `X-API-KEY`: a session cookie alongside it gets a 401.
-- The spec is saved at `docs/integration-openapi.json`; refresh it from `/proxy/network/api-docs/integration.json` after updates. Its site UUIDs differ from v1 site names (`integrationSite()` maps them through `internalReference`).
+- Spec: `npm run fetch-spec` downloads it to `docs/integration-openapi.json` (gitignored: it is Ubiquiti's and is not redistributed). Re-fetch after updates. Its site UUIDs differ from v1 site names (`integrationSite()` maps them through `internalReference`).
 - `PUT` replaces the whole object, and omitted optional features (e.g. `dhcpGuarding`) are turned **off**. Always read-modify-write, and verify against the full body.
 - Firewall rules: `src/lib/policy.ts` maps the friendly spec to the API shape (one `trafficFilter` type per side, plus port/MAC refinements). The ordering API splits rules into `beforeSystemDefined` / `afterSystemDefined` per zone pair. `DERIVED` rules (auto return traffic) follow their parent.
 - It doesn't cover: settings, IPS, WireGuard clients (v2 `/wireguard/{networkId}/users`, `/users/batch`, `/users/batch_delete`), or DHCP reservations (v1 `/rest/user`).
